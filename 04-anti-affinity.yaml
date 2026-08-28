@@ -1,0 +1,54 @@
+# ==============================================================================
+# KUBERNETES NODE ANTI-AFFINITY: AVOIDING NODES (NotIn Operator + Tolerations)
+# ==============================================================================
+# Concept & Purpose:
+# 1. Node Anti-Affinity via 'NotIn':
+#    - Kubernetes does not have a separate 'nodeAntiAffinity' block.
+#    - Instead, Node Anti-Affinity is achieved inside 'nodeAffinity' by using the
+#      `operator: NotIn` or `operator: DoesNotExist` operators!
+# 2. Scheduling Constraints (Hard Rule):
+#    - REJECTS worker nodes located in Availability Zone `us-east-1c`.
+#    - REJECTS worker nodes labeled with `project: amazon`.
+#    - Pod will only land on nodes that satisfy BOTH negative conditions!
+# 3. GPU Hardware Toleration:
+#    - Worker nodes with expensive GPUs often have taints (e.g. `hardware=gpu:NoExecute`)
+#      to prevent general workloads from consuming GPU resources.
+#    - The toleration below permits this Pod to run on GPU-tainted nodes if needed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-anti-affinity        # Pod workload name
+  labels:
+    env: test                      # Metadata label
+spec:
+  affinity:
+    nodeAffinity:
+      # ==============================================================================
+      # Hard Anti-Affinity Rule:
+      # Pod MUST NOT be scheduled on nodes in 'us-east-1c' NOR on nodes of 'project=amazon'
+      # ==============================================================================
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: topology.kubernetes.io/zone  # Exclude Availability Zone us-east-1c
+            operator: NotIn                   # Set exclusion operator
+            values:
+            - us-east-1c
+          - key: project                      # Exclude Amazon project worker nodes
+            operator: NotIn
+            values:
+            - amazon
+
+  containers:
+  - name: nginx                    # Container name
+    image: nginx                   # Standard Nginx container image
+
+  # ==============================================================================
+  # Tolerations:
+  # Allows this Pod to run on specialized GPU-tainted worker nodes
+  # ==============================================================================
+  tolerations:
+  - key: "hardware"                # Taint key on node
+    operator: "Equal"              # Value equality check
+    value: "gpu"                   # Taint value on node
+    effect: "NoExecute"            # Matches NoExecute eviction protection

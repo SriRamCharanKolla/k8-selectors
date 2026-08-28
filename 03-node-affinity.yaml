@@ -1,0 +1,62 @@
+# ==============================================================================
+# KUBERNETES ADVANCED SCHEDULING: NODE AFFINITY (Hard Rules & Soft Rules)
+# ==============================================================================
+# Concept & Why Node Affinity is superior to 'nodeSelector':
+# 1. Expressive Matching: Supports rich set-based operators (`In`, `NotIn`, `Exists`,
+#    `DoesNotExist`, `Gt`, `Lt`) rather than just simple exact key=value pairs.
+# 2. Hard Rules vs Soft Rules:
+#    - Hard Rule (`requiredDuringSchedulingIgnoredDuringExecution`):
+#      MANDATORY requirement. If no worker node satisfies this rule, the Pod remains in `Pending`.
+#    - Soft Rule (`preferredDuringSchedulingIgnoredDuringExecution`):
+#      BEST-EFFORT preference. Kubernetes will try to place the Pod on matching nodes,
+#      but will still schedule the Pod on other nodes if preferred nodes are full or unavailable.
+# 3. Weights (1 to 100):
+#    - Used in soft rules to prioritize preferences (Higher weight = higher priority).
+# 4. What does 'IgnoredDuringExecution' mean?
+#    - If node labels change AFTER the Pod is already running, the Pod will NOT be evicted.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-affinity             # Pod workload name
+  labels:
+    env: test                      # Metadata label
+spec:
+  affinity:
+    nodeAffinity:
+      # ==============================================================================
+      # 1. HARD RULE (Required during scheduling):
+      # Must be in AZ 'us-east-1d' OR 'us-east-1c'. If neither exists, Pod stays PENDING.
+      # ==============================================================================
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: topology.kubernetes.io/zone  # Standard AWS EKS node zone label
+            operator: In                      # Set-based inclusion operator
+            values:
+            - us-east-1d                      # Allowed AZ 1
+            - us-east-1c                      # Allowed AZ 2
+
+      # ==============================================================================
+      # 2. SOFT RULES (Preferred during scheduling with weights):
+      # Try best to place on 'project=roboshop' (weight 100). If not available,
+      # try 'project=amazon' (weight 10). If neither is available, schedule anywhere in the AZ.
+      # ==============================================================================
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100                           # Highest preference score (1-100)
+        preference:
+          matchExpressions:
+          - key: project
+            operator: In
+            values:
+            - roboshop
+      - weight: 10                            # Lower fallback preference score
+        preference:
+          matchExpressions:
+          - key: project
+            operator: In
+            values:
+            - amazon
+
+  containers:
+  - name: nginx                    # Container name
+    image: nginx                   # Container image

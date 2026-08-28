@@ -1,0 +1,66 @@
+# ==============================================================================
+# KUBERNETES POD ANTI-AFFINITY: AVOIDING PODS (Spread Pods Across Nodes)
+# ==============================================================================
+# Concept: Spread Pods Apart
+# - Unlike affinity (colocation), anti-affinity (spread) ensures Pods are placed on
+#   DIFFERENT worker nodes (or different racks/zones) for high availability.
+# - Use Case: Prevent a single worker node failure from taking down multiple replicas.
+#
+# Key Parameters:
+# - requiredDuringSchedulingIgnoredDuringExecution: Hard rule (must comply).
+# - topologyKey: The scope across which to spread Pods.
+#   - topology.kubernetes.io/zone: Spread across different Availability Zones.
+#   - "kubernetes.io/hostname": Spread across different worker nodes (very common).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-1
+  labels:
+    tier: database                      # Label for this Pod
+spec:
+  containers:
+  - name: nginx
+    image: nginx
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-2
+  labels:
+    tier: backend                     # Label for this Pod
+spec:
+  affinity:
+    podAntiAffinity:
+      # ======================================================================
+      # Hard Anti-Affinity Rule:
+      # This Pod (backend) MUST NOT be scheduled on the SAME worker node as
+      # any Pod that has the label 'tier=database'.
+      # "topologyKey: kubernetes.io/hostname" means spread across nodes.
+      # ======================================================================
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+          - key: tier
+            operator: In
+            values:
+            - database
+        topologyKey: "kubernetes.io/hostname"  # Spread across different worker nodes!
+
+  # ==============================================================================
+  # Container Definition:
+  # ==============================================================================
+  containers:
+  - name: nginx                    # Container workload name
+    image: nginx                   # Standard Nginx web server image
+
+  # ==============================================================================
+  # Tolerations:
+  # Allows this Pod to run on specialized GPU-tainted worker nodes:
+  # - If a worker node is tainted with 'hardware=gpu:NoExecute', normal pods are rejected.
+  # - This toleration gives Pod-2 permission to land on and remain running on GPU nodes!
+  # ==============================================================================
+  tolerations:
+  - key: "hardware"                # Taint key on the worker node
+    operator: "Equal"              # Value comparison operator
+    value: "gpu"                   # Taint value on the worker node
+    effect: "NoExecute"            # Matches NoExecute effect (protects against eviction)

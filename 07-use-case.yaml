@@ -1,0 +1,91 @@
+# ==============================================================================
+# CLASSIC PRODUCTION SCHEDULING ARCHITECTURE: CO-LOCATION & SPREADING
+# ==============================================================================
+# Architecture Goal:
+# 1. High Availability (Pod Anti-Affinity):
+#    - We have 3 worker nodes.
+#    - 3 Redis Cache replicas MUST NOT run on the same node (spread across 3 nodes).
+#    - 3 Web Server replicas MUST NOT run on the same node (spread across 3 nodes).
+#    - Benefit: If any single worker node crashes, 2/3 of the cluster capacity remains intact.
+#
+# 2. Ultra-Low Latency Co-location (Pod Affinity):
+#    - Each Web Server replica MUST run on the SAME node as a Redis Cache replica (`app=store`).
+#    - Result: Exactly 1 Web Server + 1 Redis Cache co-located on Node 1, Node 2, and Node 3!
+#    - Benefit: Web app talks to Redis over local `localhost` / in-node networking with near-zero latency!
+# ==============================================================================
+
+# ==============================================================================
+# 1. REDIS CACHE DEPLOYMENT (High Availability In-Memory Cache)
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-cache                # Deployment name for Redis tier
+spec:
+  selector:
+    matchLabels:
+      app: store                   # ReplicaSet selects pods with label 'app: store'
+  replicas: 3                      # Runs 3 Redis cache replicas across 3 worker nodes
+  template:
+    metadata:
+      labels:
+        app: store                 # Label applied to each Redis pod
+    spec:
+      affinity:
+        podAntiAffinity:
+          # Hard Anti-Affinity Rule:
+          # Ensures NO TWO Redis pods run on the same worker node ('hostname' topology):
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - store            # Matches other Redis pods
+            topologyKey: "kubernetes.io/hostname"  # Spreads Redis pods across different physical nodes
+      containers:
+      - name: redis-server         # Container name
+        image: redis:3.2-alpine    # Lightweight Redis cache image
+---
+# ==============================================================================
+# 2. WEB SERVER DEPLOYMENT (Frontend / Web Application Tier)
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-server                 # Deployment name for Web Server tier
+spec:
+  selector:
+    matchLabels:
+      app: web-store               # ReplicaSet selects pods with label 'app: web-store'
+  replicas: 3                      # Runs 3 Web Server replicas
+  template:
+    metadata:
+      labels:
+        app: web-store             # Label applied to each Web Server pod
+    spec:
+      affinity:
+        # Rule A: Pod Anti-Affinity (Spreads Web Servers across different nodes):
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - web-store        # Matches other Web Server pods
+            topologyKey: "kubernetes.io/hostname"  # Spreads Web Server pods across different nodes
+
+        # Rule B: Pod Affinity (Co-locates Web Server with Redis Cache on the same node):
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - store            # Matches Redis Cache pods
+            topologyKey: "kubernetes.io/hostname"  # Places Web Server on the SAME node as Redis Cache
+      containers:
+      - name: web-app              # Container name
+        image: nginx:1.16-alpine   # Lightweight Nginx web server image

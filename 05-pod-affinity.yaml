@@ -1,0 +1,52 @@
+# ==============================================================================
+# KUBERNETES INTER-POD AFFINITY: CO-LOCATING DEPENDENT PODS
+# ==============================================================================
+# Concept & Purpose:
+# 1. Inter-Pod Affinity (podAffinity):
+#    - Tells Kubernetes: "Schedule this Pod close to other Pods that match certain labels."
+#    - Unlike Node Affinity (which matches Node labels), Pod Affinity matches POD labels!
+#
+# 2. Key Use Case: Ultra-Low Network Latency:
+#    - Place backend API pods in the SAME Availability Zone as the database pods
+#      to minimize cross-AZ network latency and data transfer costs.
+#
+# 3. topologyKey (`topology.kubernetes.io/zone`):
+#    - Defines the boundary or "neighborhood" of co-location.
+#    - `topology.kubernetes.io/zone`: Pods must land in the SAME Availability Zone.
+#    - `kubernetes.io/hostname`: Pods must land on the exact SAME worker node machine.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-1                      # Primary target Pod (e.g. Database)
+  labels:
+    tier: database                 # Label used as target for affinity rule
+spec:
+  containers:
+  - name: nginx
+    image: nginx
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-2                      # Dependent Pod (e.g. Backend API)
+  labels:
+    tier: backend
+spec:
+  affinity:
+    podAffinity:
+      # ==============================================================================
+      # Hard Pod Affinity Rule:
+      # Pod-2 MUST be scheduled in the same Availability Zone where Pod-1 (tier=database) is running!
+      # ==============================================================================
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+          - key: tier
+            operator: In
+            values:
+            - database             # Matches Pods with label 'tier=database'
+        topologyKey: topology.kubernetes.io/zone  # Defines the co-location scope (Same AWS AZ)
+
+  containers:
+  - name: nginx
+    image: nginx

@@ -1,0 +1,47 @@
+# ==============================================================================
+# KUBERNETES NODE AFFINITY & SCHEDULING: TAINTS & TOLERATIONS
+# ==============================================================================
+# Concept & Real-World Analogy:
+# 1. Taints (Applied on Nodes):
+#    - Like setting up a "VIP Lounge" or "Repellent" on a worker node.
+#    - Tells Kubernetes: "Do NOT schedule any Pod on this node unless the Pod has a matching VIP pass (Toleration)!"
+#    - Command to Taint a Node:
+#      $ kubectl taint nodes <node-name> project=roboshop:NoExecute
+#
+# 2. Tolerations (Applied on Pods):
+#    - Like presenting a "VIP Pass" or "Booking Confirmation".
+#    - Allows (tolerates) the Pod to be scheduled onto the tainted node.
+#
+# 3. Why combine 'nodeSelector' with 'tolerations'?
+#    - 'tolerations' ALONE only gives *permission* to run on a tainted node (it doesn't force it).
+#    - Adding 'nodeSelector: project: roboshop' actively *steers* the Pod to this specific node!
+#
+# 4. Taint Effects Explained:
+#    - 'NoSchedule': Pods without toleration will not be scheduled (existing pods stay).
+#    - 'PreferNoSchedule': Scheduler tries to avoid the node, but will place pods if no other nodes exist.
+#    - 'NoExecute': Pods without toleration are NOT scheduled, and any already-running pods without toleration are immediately EVICTED!
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-tolerated            # Pod workload name
+  labels:
+    env: test                      # Metadata label
+spec:
+  containers:
+  - name: nginx                    # Container name
+    image: nginx                   # Container image
+
+  # ==============================================================================
+  # 1. nodeSelector: Attracts / targets the Pod towards the labeled node
+  # ==============================================================================
+  nodeSelector:
+    project: roboshop              # Directs Pod to node labeled 'project=roboshop'
+
+  # ==============================================================================
+  # 2. tolerations: Unlocks permission to run on the tainted node
+  # ==============================================================================
+  tolerations:
+  - key: "project"                 # Must match taint key on the node
+    operator: "Equal"              # 'Equal' checks key & value; 'Exists' matches key only
+    value: "roboshop"              # Must match taint value on the node
+    effect: "NoExecute"            # Must match the taint effect ('NoSchedule' / 'NoExecute')

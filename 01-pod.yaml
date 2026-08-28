@@ -1,0 +1,33 @@
+# ==============================================================================
+# KUBERNETES POD SCHEDULING: nodeSelector (Simple Node Assignment)
+# ==============================================================================
+# Concept & Purpose:
+# - 'nodeSelector' is the simplest form of node constraint scheduling.
+# - Tells the Kubernetes kube-scheduler to ONLY schedule this Pod onto worker nodes
+#   that have the exact matching key-value label: `project: roboshop`.
+#
+# Operational Workflow & Troubleshooting:
+# 1. Labeling a Node:
+#    $ kubectl label nodes <node-name> project=roboshop
+# 2. Inspecting Node Labels:
+#    $ kubectl get nodes --show-labels
+# 3. What happens if NO node has this label?
+#    - The Pod will remain in `Pending` state with reason: `0/X nodes are available: 
+#      X node(s) didn't match Pod's node selector.`
+#    - Once a node is labeled with `project=roboshop`, the scheduler will immediately
+#      place the Pod onto that node!
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx                      # Workload Pod name
+spec:
+  containers:
+  - name: nginx                    # Container name
+    image: nginx                   # Standard Nginx web server image
+  
+  # ==============================================================================
+  # nodeSelector:
+  # Hard requirement: Pod will ONLY run on nodes where `project: roboshop` label exists
+  # ==============================================================================
+  nodeSelector:
+    project: roboshop              # Target node label key-value pair
